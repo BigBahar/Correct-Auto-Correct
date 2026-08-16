@@ -753,6 +753,10 @@ public final class InputLogic {
             case KeyCode.SETTINGS:
                 onSettingsKeyPressed();
                 break;
+            case KeyCode.FIX_SENTENCE:
+                // Correct-AutoCorrect: run optional Gemini AI correction on the current text.
+                mLatinIME.fixSentenceWithAi();
+                break;
             case KeyCode.ACTION_NEXT:
                 performEditorAction(EditorInfo.IME_ACTION_NEXT);
                 break;

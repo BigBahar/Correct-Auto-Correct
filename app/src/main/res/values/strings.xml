@@ -1307,4 +1307,18 @@ New dictionary:
     <string name="gesture_data_swipe_o_scope">Tool for visualizing gesture data: &lt;a href=%s&gt;Swipe-O-Scope&lt;/a&gt;</string>
 
     <!-- new strings should go above the section for gesture data gathering -->
+
+    <!-- Correct-AutoCorrect: AI "Fix sentence" feature -->
+    <!-- Label/description for the AI sentence-correction toolbar button -->
+    <string name="fix_sentence">Fix sentence (AI)</string>
+    <!-- Shown when tapping Fix sentence without an API key set -->
+    <string name="fix_sentence_needs_key">Add a Gemini API key to use AI sentence correction</string>
+    <!-- Shown when there is no text to correct -->
+    <string name="fix_sentence_nothing">Nothing to correct yet</string>
+    <!-- Shown while the AI correction request is in progress -->
+    <string name="fix_sentence_working">Fixing sentence…</string>
+    <!-- Shown when the AI made no changes -->
+    <string name="fix_sentence_no_change">Looks good already</string>
+    <!-- Shown when the AI correction request fails. %s is the error detail. -->
+    <string name="fix_sentence_failed">Couldn\'t fix sentence (%s)</string>
 </resources>

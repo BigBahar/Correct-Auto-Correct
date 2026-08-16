@@ -1,0 +1,107 @@
+// SPDX-License-Identifier: GPL-3.0-only
+package helium314.keyboard.latin.sentencefix
+
+import android.app.Activity
+import android.os.Bundle
+import android.text.InputType
+import android.view.Gravity
+import android.view.View
+import android.widget.Button
+import android.widget.EditText
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
+import android.widget.Toast
+import androidx.core.content.edit
+import androidx.core.view.setPadding
+import helium314.keyboard.latin.settings.Settings
+import helium314.keyboard.latin.utils.prefs
+
+/**
+ * Minimal, self-contained screen to paste a Google Gemini API key used by the optional
+ * "Fix sentence" AI correction feature. Built programmatically so it has no dependency on the
+ * app's Compose settings framework. Reachable both from the app launcher and by tapping the
+ * "Fix sentence" keyboard button while no key is set.
+ */
+class GeminiSettingsActivity : Activity() {
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        val prefs = prefs()
+        val dp = resources.displayMetrics.density
+
+        fun pad(v: Int) = (v * dp).toInt()
+
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(pad(20))
+        }
+
+        val title = TextView(this).apply {
+            text = "AI Sentence Correction"
+            textSize = 22f
+        }
+        val desc = TextView(this).apply {
+            text = "Paste your Google Gemini API key to enable the AI \"Fix sentence\" button on the keyboard " +
+                    "toolbar. It corrects whole Hebrew/English sentences. Leave empty to keep the keyboard fully " +
+                    "offline. Get a free key at aistudio.google.com/app/apikey."
+            textSize = 14f
+            setPadding(0, pad(12), 0, pad(16))
+        }
+
+        val keyLabel = TextView(this).apply { text = "Gemini API key"; textSize = 13f }
+        val keyInput = EditText(this).apply {
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
+            setText(prefs.getString(Settings.PREF_GEMINI_API_KEY, "") ?: "")
+            hint = "AIza..."
+        }
+
+        val modelLabel = TextView(this).apply {
+            text = "Model (optional)"; textSize = 13f
+            setPadding(0, pad(12), 0, 0)
+        }
+        val modelInput = EditText(this).apply {
+            inputType = InputType.TYPE_CLASS_TEXT
+            setText(prefs.getString(Settings.PREF_GEMINI_MODEL, GeminiCorrector.DEFAULT_MODEL) ?: GeminiCorrector.DEFAULT_MODEL)
+            hint = GeminiCorrector.DEFAULT_MODEL
+        }
+
+        val buttonRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.END
+            setPadding(0, pad(20), 0, 0)
+        }
+        val clearButton = Button(this).apply {
+            text = "Clear"
+            setOnClickListener {
+                keyInput.setText("")
+                prefs.edit { remove(Settings.PREF_GEMINI_API_KEY) }
+                Toast.makeText(this@GeminiSettingsActivity, "API key cleared", Toast.LENGTH_SHORT).show()
+            }
+        }
+        val saveButton = Button(this).apply {
+            text = "Save"
+            setOnClickListener {
+                prefs.edit {
+                    putString(Settings.PREF_GEMINI_API_KEY, keyInput.text.toString().trim())
+                    putString(Settings.PREF_GEMINI_MODEL, modelInput.text.toString().trim())
+                }
+                Toast.makeText(this@GeminiSettingsActivity, "Saved", Toast.LENGTH_SHORT).show()
+                finish()
+            }
+        }
+        buttonRow.addView(clearButton)
+        buttonRow.addView(saveButton)
+
+        root.addView(title)
+        root.addView(desc)
+        root.addView(keyLabel)
+        root.addView(keyInput)
+        root.addView(modelLabel)
+        root.addView(modelInput)
+        root.addView(buttonRow)
+
+        val scroll = ScrollView(this).apply { addView(root) }
+        setContentView(scroll as View)
+    }
+}

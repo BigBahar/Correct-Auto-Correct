@@ -74,7 +74,12 @@ object Defaults {
     const val PREF_ALWAYS_SHOW_SUGGESTIONS_EXCEPT_WEB_TEXT = true
     const val PREF_KEY_USE_PERSONALIZED_DICTS = true
     const val PREF_KEY_USE_DOUBLE_SPACE_PERIOD = true
-    const val PREF_BLOCK_POTENTIALLY_OFFENSIVE = true
+    // Correct-AutoCorrect: profanity is allowed by default. Unlike Gboard (and stock HeliBoard),
+    // we don't hide or refuse to suggest swear words - your words, your choice.
+    const val PREF_BLOCK_POTENTIALLY_OFFENSIVE = false
+    // Correct-AutoCorrect: optional Gemini-powered "Fix sentence" AI correction. Empty key = fully offline.
+    const val PREF_GEMINI_API_KEY = ""
+    const val PREF_GEMINI_MODEL = "gemini-2.0-flash"
     const val PREF_SHOW_LANGUAGE_SWITCH_KEY = false
     const val PREF_LANGUAGE_SWITCH_KEY = "internal"
     const val PREF_SHOW_EMOJI_KEY = false

@@ -13,6 +13,10 @@ SPDX-License-Identifier: Apache-2.0 AND GPL-3.0-only
     <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="android.permission.WRITE_USER_DICTIONARY" />
     <uses-permission android:name="android.permission.READ_CONTACTS" />
+    <!-- Correct-AutoCorrect: only used by the optional, opt-in Gemini "Fix sentence" AI correction.
+         The keyboard is fully functional and offline without it; the network is touched only when the
+         user has set an API key and taps the Fix sentence button. -->
+    <uses-permission android:name="android.permission.INTERNET" />
 
     <application android:label="@string/english_ime_name"
             android:name="helium314.keyboard.latin.App"
@@ -83,6 +87,18 @@ SPDX-License-Identifier: Apache-2.0 AND GPL-3.0-only
                 android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
+            </intent-filter>
+        </activity>
+
+        <!-- Correct-AutoCorrect: paste/manage the optional Gemini API key. Also launchable from the app drawer. -->
+        <activity android:name=".sentencefix.GeminiSettingsActivity"
+                android:theme="@style/platformActivityTheme"
+                android:label="@string/fix_sentence"
+                android:icon="@mipmap/ic_launcher"
+                android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
 

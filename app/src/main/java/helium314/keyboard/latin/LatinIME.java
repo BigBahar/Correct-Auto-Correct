@@ -12,6 +12,13 @@ import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
+import android.content.SharedPreferences;
+import android.os.Handler;
+import android.os.Looper;
+import android.view.inputmethod.InputConnection;
+import android.widget.Toast;
+import helium314.keyboard.latin.sentencefix.GeminiCorrector;
+import helium314.keyboard.latin.sentencefix.GeminiSettingsActivity;
 import android.content.res.Configuration;
 import android.content.res.Resources;
 import android.graphics.Color;
@@ -1735,6 +1742,62 @@ public class LatinIME extends InputMethodService implements
         Log.d("emoji-search", "before activity launch");
         startActivity(new Intent().setClass(this, EmojiSearchActivity.class)
                           .setFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_MULTIPLE_TASK));
+    }
+
+    /**
+     * Correct-AutoCorrect: optional Gemini-powered "Fix sentence" AI correction.
+     * Reads the text before the cursor, sends it to Gemini on a background thread, then replaces it
+     * with the corrected version. Only used when the user has set an API key; otherwise it opens the
+     * key-entry screen. This is the only feature that touches the network.
+     */
+    public void fixSentenceWithAi() {
+        final SharedPreferences prefs = KtxKt.prefs(this);
+        final String apiKey = prefs.getString(Settings.PREF_GEMINI_API_KEY, "");
+        if (apiKey == null || apiKey.trim().isEmpty()) {
+            Toast.makeText(this, R.string.fix_sentence_needs_key, Toast.LENGTH_LONG).show();
+            openAiSettings();
+            return;
+        }
+        // commit any in-progress word so it's part of the text we read
+        mInputLogic.commitTyped(mSettings.getCurrent(), LastComposedWord.NOT_A_SEPARATOR);
+        final InputConnection ic = getCurrentInputConnection();
+        if (ic == null) return;
+        final CharSequence before = ic.getTextBeforeCursor(4000, 0);
+        if (before == null || before.toString().trim().isEmpty()) {
+            Toast.makeText(this, R.string.fix_sentence_nothing, Toast.LENGTH_SHORT).show();
+            return;
+        }
+        final String original = before.toString();
+        final String model = prefs.getString(Settings.PREF_GEMINI_MODEL, GeminiCorrector.DEFAULT_MODEL);
+        Toast.makeText(this, R.string.fix_sentence_working, Toast.LENGTH_SHORT).show();
+
+        final Handler main = new Handler(Looper.getMainLooper());
+        new Thread(() -> {
+            final GeminiCorrector.Result result = GeminiCorrector.INSTANCE.correct(apiKey, original, model);
+            main.post(() -> {
+                final String corrected = result.getCorrectedText();
+                if (corrected == null) {
+                    Toast.makeText(this, getString(R.string.fix_sentence_failed, result.getError()), Toast.LENGTH_LONG).show();
+                    return;
+                }
+                if (corrected.equals(original.trim()) || corrected.equals(original)) {
+                    Toast.makeText(this, R.string.fix_sentence_no_change, Toast.LENGTH_SHORT).show();
+                    return;
+                }
+                final InputConnection ic2 = getCurrentInputConnection();
+                if (ic2 == null) return;
+                ic2.beginBatchEdit();
+                ic2.deleteSurroundingText(original.length(), 0);
+                ic2.commitText(corrected, 1);
+                ic2.endBatchEdit();
+            });
+        }, "GeminiFixSentence").start();
+    }
+
+    /** Correct-AutoCorrect: open the screen to paste/change the Gemini API key. */
+    public void openAiSettings() {
+        startActivity(new Intent().setClass(this, GeminiSettingsActivity.class)
+                          .setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP));
     }
 
     @Override
