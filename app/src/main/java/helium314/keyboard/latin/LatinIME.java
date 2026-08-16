@@ -1561,6 +1561,10 @@ public class LatinIME extends InputMethodService implements
                 applyLateGeminiCorrection(context, typedWord);
             }
         });
+        // While Gemini is answering we suppress the dictionary auto-correction so its answer is the
+        // one that lands. But if Gemini is failing (bad key, no network, API error) we must NOT
+        // suppress it - otherwise a broken key means nothing is ever corrected at all.
+        if (!GeminiSuggestionEngine.INSTANCE.isAvailable()) return dictionarySuggestions;
         return withoutAutoCorrection(dictionarySuggestions);
     }
 
