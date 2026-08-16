@@ -85,6 +85,8 @@ object Defaults {
     const val PREF_GEMINI_MODEL = "gemini-2.0-flash"
     // Gemini is the autocorrect engine, replacing the dictionary-based one, whenever a key is set.
     const val PREF_GEMINI_AUTOCORRECT = true
+    // Correct the finished sentence as a whole - catches missing spaces, grammar and context.
+    const val PREF_GEMINI_AUTO_SENTENCE = true
     // Long-press popup keys stay available; it's the tiny hint characters printed in the key
     // corners that are hidden (see PREF_SHOW_HINTS below).
     const val PREF_DISABLE_POPUP_KEYS = false

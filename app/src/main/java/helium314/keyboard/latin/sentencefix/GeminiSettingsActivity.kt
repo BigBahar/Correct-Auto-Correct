@@ -50,6 +50,24 @@ class GeminiSettingsActivity : Activity() {
             setPadding(0, pad(12), 0, pad(16))
         }
 
+        // Tells the user at a glance whether the AI is actually doing anything, instead of the
+        // keyboard quietly falling back to the offline dictionary.
+        val savedKey = prefs.getString(Settings.PREF_GEMINI_API_KEY, "").orEmpty()
+        val aiOn = prefs.getBoolean(Settings.PREF_GEMINI_AUTOCORRECT, true)
+        val statusView = TextView(this).apply {
+            textSize = 14f
+            setPadding(0, 0, 0, pad(16))
+            text = when {
+                savedKey.isBlank() ->
+                    "STATUS: AI is OFF — no API key saved.\nThe keyboard is using the built-in offline dictionary, " +
+                    "which is why corrections look basic. Paste a key below and press Test."
+                !aiOn -> "STATUS: AI is switched off below — using the offline dictionary."
+                GeminiSuggestionEngine.lastError != null ->
+                    "STATUS: AI is FAILING — ${GeminiSuggestionEngine.lastError}\nFalling back to the offline dictionary."
+                else -> "STATUS: AI key saved. Press Test to confirm it works."
+            }
+        }
+
         val keyLabel = TextView(this).apply { text = "Gemini API key"; textSize = 13f }
         val keyInput = EditText(this).apply {
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
@@ -75,6 +93,18 @@ class GeminiSettingsActivity : Activity() {
         val aiAutocorrectDesc = TextView(this).apply {
             text = "When on, Gemini replaces the built-in dictionary autocorrect and fills the " +
                     "suggestion bar as you type. Turn off to go back to the offline engine."
+            textSize = 12f
+        }
+
+        val autoSentenceSwitch = CheckBox(this).apply {
+            text = "Fix the whole sentence automatically"
+            isChecked = prefs.getBoolean(Settings.PREF_GEMINI_AUTO_SENTENCE, true)
+            setPadding(0, pad(16), 0, 0)
+        }
+        val autoSentenceDesc = TextView(this).apply {
+            text = "When you finish a sentence with . ? or !, the AI corrects it as a whole — this is " +
+                    "what fixes missing spaces between words, grammar, and words that are spelled " +
+                    "right but wrong in context."
             textSize = 12f
         }
 
@@ -135,6 +165,7 @@ class GeminiSettingsActivity : Activity() {
                     putString(Settings.PREF_GEMINI_API_KEY, keyInput.text.toString().trim())
                     putString(Settings.PREF_GEMINI_MODEL, modelInput.text.toString().trim())
                     putBoolean(Settings.PREF_GEMINI_AUTOCORRECT, aiAutocorrectSwitch.isChecked)
+                    putBoolean(Settings.PREF_GEMINI_AUTO_SENTENCE, autoSentenceSwitch.isChecked)
                     putBoolean(Settings.PREF_DISABLE_POPUP_KEYS, !popupKeysSwitch.isChecked)
                 }
                 // cached suggestions belong to the old key/model
@@ -149,10 +180,13 @@ class GeminiSettingsActivity : Activity() {
 
         root.addView(title)
         root.addView(desc)
+        root.addView(statusView)
         root.addView(keyLabel)
         root.addView(keyInput)
         root.addView(aiAutocorrectSwitch)
         root.addView(aiAutocorrectDesc)
+        root.addView(autoSentenceSwitch)
+        root.addView(autoSentenceDesc)
         root.addView(popupKeysSwitch)
         root.addView(popupKeysDesc)
         root.addView(modelLabel)

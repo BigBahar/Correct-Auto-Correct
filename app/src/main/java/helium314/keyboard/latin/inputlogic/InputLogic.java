@@ -1277,6 +1277,13 @@ public final class InputLogic {
         }
 
         inputTransaction.requireShiftUpdate(InputTransaction.SHIFT_UPDATE_NOW);
+
+        // Correct-AutoCorrect: once a sentence is finished, let the AI fix it as a whole. This is
+        // what catches missing spaces, wrong-but-correctly-spelled words and grammar, none of which
+        // a per-word pass can see.
+        if (Constants.CODE_PERIOD == codePoint || '?' == codePoint || '!' == codePoint) {
+            mLatinIME.autoFixSentenceWithAi();
+        }
     }
 
     /**

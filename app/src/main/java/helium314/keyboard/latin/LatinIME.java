@@ -1569,6 +1569,57 @@ public class LatinIME extends InputMethodService implements
     }
 
     /**
+     * Correct-AutoCorrect: when a sentence is finished, send it to Gemini and apply the corrected
+     * version. This is the pass that can see the whole sentence, so it is what fixes missing spaces
+     * between words, words that are spelled fine but wrong here, and grammar.
+     *
+     * Runs off the main thread, and only rewrites if the sentence is still sitting untouched right
+     * before the cursor when the answer comes back.
+     */
+    public void autoFixSentenceWithAi() {
+        final SharedPreferences prefs = KtxKt.prefs(this);
+        if (!prefs.getBoolean(Settings.PREF_GEMINI_AUTO_SENTENCE, true)) return;
+        if (!prefs.getBoolean(Settings.PREF_GEMINI_AUTOCORRECT, true)) return;
+        final String apiKey = prefs.getString(Settings.PREF_GEMINI_API_KEY, "");
+        if (apiKey == null || apiKey.trim().isEmpty()) return;
+        if (mSettings.getCurrent().mIncognitoModeEnabled) return;
+
+        final CharSequence beforeCs = mInputLogic.mConnection.getTextBeforeCursor(400, 0);
+        if (beforeCs == null) return;
+        final String before = beforeCs.toString();
+        // isolate the sentence that just ended (skip the final punctuation we just typed)
+        int start = 0;
+        for (int i = before.length() - 2; i >= 0; i--) {
+            final char c = before.charAt(i);
+            if (c == '.' || c == '!' || c == '?' || c == '\n') {
+                start = i + 1;
+                break;
+            }
+        }
+        final String sentence = before.substring(start);
+        if (sentence.trim().length() < 4) return;
+
+        final String model = prefs.getString(Settings.PREF_GEMINI_MODEL, GeminiCorrector.DEFAULT_MODEL);
+        final Handler main = new Handler(Looper.getMainLooper());
+        new Thread(() -> {
+            final GeminiCorrector.Result result = GeminiCorrector.INSTANCE.correct(apiKey, sentence, model);
+            final String corrected = result.getCorrectedText();
+            if (corrected == null || corrected.equals(sentence) || corrected.isEmpty()) return;
+            // guard against the model rewriting or padding wholesale instead of correcting
+            if (corrected.length() > sentence.length() * 2 + 20) return;
+            main.post(() -> {
+                final CharSequence nowCs = mInputLogic.mConnection.getTextBeforeCursor(sentence.length(), 0);
+                if (nowCs == null || !sentence.equals(nowCs.toString())) return; // user kept typing
+                if (mInputLogic.mConnection.hasSelection()) return;
+                mInputLogic.mConnection.beginBatchEdit();
+                mInputLogic.mConnection.deleteTextBeforeCursor(sentence.length());
+                mInputLogic.mConnection.commitText(corrected, 1);
+                mInputLogic.mConnection.endBatchEdit();
+            });
+        }, "GeminiSentenceFix").start();
+    }
+
+    /**
      * Correct-AutoCorrect: apply a Gemini correction to a word that has already been committed.
      *
      * Typing is usually faster than a network round trip, so by the time the answer arrives the user
