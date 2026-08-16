@@ -69,7 +69,7 @@ for the opt-in Gemini feature. With no API key set, the keyboard never touches t
 
 This project is a fork of **[HeliBoard](https://github.com/Helium314/HeliBoard)** by Helium314 and
 contributors, based on the **AOSP** keyboard and **OpenBoard**. Enormous credit to those projects —
-the original README is preserved as [`README-HeliBoard.md`](README-HeliBoard.md).
+the original README is preserved as [`UPSTREAM_README.md`](UPSTREAM_README.md).
 
 Licensed under **GPL-3.0-only** (see [`LICENSE`](LICENSE)), with AOSP-derived parts under Apache-2.0
 ([`LICENSE-Apache-2.0`](LICENSE-Apache-2.0)) and the icon under CC-BY-SA-4.0
