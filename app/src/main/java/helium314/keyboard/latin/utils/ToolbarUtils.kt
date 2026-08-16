@@ -115,6 +115,8 @@ fun getCodeForToolbarKeyLongClick(key: ToolbarKey) = Settings.getInstance().getC
     PAGE_UP -> KeyCode.MOVE_START_OF_PAGE
     PAGE_DOWN -> KeyCode.MOVE_END_OF_PAGE
     BACKGROUND_GATHERING -> KeyCode.BACKGROUND_GATHERING_TEMP_OFF
+    // Correct-AutoCorrect: long-press the AI key to reach the API key / AI settings screen
+    FIX_SENTENCE -> KeyCode.AI_SETTINGS
     else -> KeyCode.UNSPECIFIED
 }
 

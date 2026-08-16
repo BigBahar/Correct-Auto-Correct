@@ -79,12 +79,13 @@ class GeminiSettingsActivity : Activity() {
         }
 
         val popupKeysSwitch = CheckBox(this).apply {
-            text = "Show popup keys on long press"
-            isChecked = !prefs.getBoolean(Settings.PREF_DISABLE_POPUP_KEYS, true)
+            text = "Popup keys on long press"
+            isChecked = !prefs.getBoolean(Settings.PREF_DISABLE_POPUP_KEYS, false)
             setPadding(0, pad(16), 0, 0)
         }
         val popupKeysDesc = TextView(this).apply {
-            text = "Off by default: holding a key and sliding no longer opens the extra-characters panel."
+            text = "Hold a key and slide to reach extra characters. The small hint symbols printed " +
+                    "on the keycaps are hidden separately (Preferences > Show hints)."
             textSize = 12f
         }
 

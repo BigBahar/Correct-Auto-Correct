@@ -56,7 +56,8 @@ object Defaults {
     const val PREF_CUSTOM_ICON_NAMES = ""
     const val PREF_TOOLBAR_CUSTOM_KEY_CODES = ""
     const val PREF_AUTO_CAP = true
-    const val PREF_VIBRATE_ON = false
+    // Correct-AutoCorrect: haptics on by default, at a strength you can actually feel.
+    const val PREF_VIBRATE_ON = true
     const val PREF_VIBRATE_IN_DND_MODE = false
     const val PREF_SOUND_ON = false
     const val PREF_SUGGEST_EMOJIS = true
@@ -84,8 +85,9 @@ object Defaults {
     const val PREF_GEMINI_MODEL = "gemini-2.0-flash"
     // Gemini is the autocorrect engine, replacing the dictionary-based one, whenever a key is set.
     const val PREF_GEMINI_AUTOCORRECT = true
-    // No hold-and-slide popup keys - keys do one thing, like the plain Gboard layout.
-    const val PREF_DISABLE_POPUP_KEYS = true
+    // Long-press popup keys stay available; it's the tiny hint characters printed in the key
+    // corners that are hidden (see PREF_SHOW_HINTS below).
+    const val PREF_DISABLE_POPUP_KEYS = false
     const val PREF_SHOW_LANGUAGE_SWITCH_KEY = false
     const val PREF_LANGUAGE_SWITCH_KEY = "internal"
     const val PREF_SHOW_EMOJI_KEY = false
@@ -127,7 +129,10 @@ object Defaults {
     const val PREF_SUGGEST_PUNCTUATION = false
     const val PREF_SUGGEST_CLIPBOARD_CONTENT = true
     const val PREF_GESTURE_INPUT = true
-    const val PREF_VIBRATION_DURATION_SETTINGS = -1
+    // Correct-AutoCorrect: an explicit duration (ms) instead of -1, which meant "use the system
+    // default haptic" - that one is barely noticeable on most phones. Combined with full vibration
+    // amplitude in AudioAndHapticFeedbackManager, this gives a firm keypress tick.
+    const val PREF_VIBRATION_DURATION_SETTINGS = 40
     const val PREF_KEYPRESS_SOUND_VOLUME = -0.01f
     const val PREF_KEY_LONGPRESS_TIMEOUT = 300
     const val PREF_ENABLE_EMOJI_ALT_PHYSICAL_KEY = true
@@ -152,7 +157,9 @@ object Defaults {
     const val PREF_LOCALIZED_NUMBER_ROW = true
     const val PREF_SHOW_NUMBER_ROW_HINTS = false
     const val PREF_CUSTOM_CURRENCY_KEY = ""
-    const val PREF_SHOW_HINTS = true
+    // Correct-AutoCorrect: no tiny symbol hints printed in the key corners - clean Gboard-style
+    // keycaps. The characters are still there on long press, they're just not drawn.
+    const val PREF_SHOW_HINTS = false
     const val PREF_POPUP_KEYS_ORDER = POPUP_KEYS_ORDER_DEFAULT
     const val PREF_POPUP_KEYS_HINT_ORDER = POPUP_KEYS_LABEL_DEFAULT
     const val PREF_SHOW_POPUP_HINTS = false

@@ -8,6 +8,8 @@ package helium314.keyboard.latin;
 
 import android.content.Context;
 import android.media.AudioManager;
+import android.os.Build;
+import android.os.VibrationEffect;
 import android.os.Vibrator;
 import android.view.HapticFeedbackConstants;
 import android.view.View;
@@ -67,6 +69,20 @@ public final class AudioAndHapticFeedbackManager {
     public void vibrate(final long milliseconds) {
         if (mVibrator == null || milliseconds <= 0) {
             return;
+        }
+        // Correct-AutoCorrect: vibrate at full amplitude where the platform supports it. The plain
+        // vibrate(long) path uses the device's default (usually weak) strength, which is the main
+        // reason keypresses can feel like nothing is happening.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            try {
+                final int amplitude = mVibrator.hasAmplitudeControl()
+                        ? 255 // strongest the motor can do
+                        : VibrationEffect.DEFAULT_AMPLITUDE;
+                mVibrator.vibrate(VibrationEffect.createOneShot(milliseconds, amplitude));
+                return;
+            } catch (Exception e) {
+                // fall through to the legacy call below
+            }
         }
         mVibrator.vibrate(milliseconds);
     }

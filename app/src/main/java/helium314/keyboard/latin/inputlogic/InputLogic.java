@@ -768,6 +768,10 @@ public final class InputLogic {
                 // Correct-AutoCorrect: run optional Gemini AI correction on the current text.
                 mLatinIME.fixSentenceWithAi();
                 break;
+            case KeyCode.AI_SETTINGS:
+                // Correct-AutoCorrect: long-press on the AI key opens the API key screen.
+                mLatinIME.openAiSettings();
+                break;
             case KeyCode.ACTION_NEXT:
                 performEditorAction(EditorInfo.IME_ACTION_NEXT);
                 break;
