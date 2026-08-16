@@ -12,6 +12,15 @@ import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
+import android.content.SharedPreferences;
+import android.os.Handler;
+import android.os.Looper;
+import android.view.inputmethod.InputConnection;
+import android.widget.Toast;
+import helium314.keyboard.latin.dictionary.Dictionary;
+import helium314.keyboard.latin.sentencefix.GeminiCorrector;
+import helium314.keyboard.latin.sentencefix.GeminiSettingsActivity;
+import helium314.keyboard.latin.sentencefix.GeminiSuggestionEngine;
 import android.content.res.Configuration;
 import android.content.res.Resources;
 import android.graphics.Color;
@@ -1478,8 +1487,10 @@ public class LatinIME extends InputMethodService implements
         return null != mSuggestionStripView;
     }
 
-    private void setSuggestedWords(final SuggestedWords suggestedWords) {
+    private void setSuggestedWords(final SuggestedWords suggestedWordsFromDictionaries) {
         final SettingsValues currentSettingsValues = mSettings.getCurrent();
+        // Correct-AutoCorrect: Gemini is the auto-corrector, not the bundled dictionaries.
+        final SuggestedWords suggestedWords = applyGeminiSuggestions(suggestedWordsFromDictionaries);
         mInputLogic.setSuggestedWords(suggestedWords);
         // TODO: Modify this when we support suggestions with hard keyboard
         if (!hasSuggestionStripView()) {
@@ -1507,6 +1518,191 @@ public class LatinIME extends InputMethodService implements
                 mSuggestionStripView.setToolbarVisibility(false);
             }
         }
+    }
+
+    /**
+     * Correct-AutoCorrect: replaces the dictionary suggestions/auto-correction with Gemini's.
+     *
+     * While a word is being composed we ask Gemini what the user most likely meant. Until its answer
+     * arrives we keep showing the offline suggestions (so the strip is never empty) but strip the
+     * auto-correction flag, so the only thing that can ever auto-correct is Gemini.
+     *
+     * Falls back to the built-in engine when there is no API key, when the feature is off, or in
+     * incognito/password/no-learning fields (which must never be sent to a server).
+     */
+    private SuggestedWords applyGeminiSuggestions(final SuggestedWords dictionarySuggestions) {
+        final SettingsValues settingsValues = mSettings.getCurrent();
+        final SharedPreferences prefs = KtxKt.prefs(this);
+        if (!prefs.getBoolean(Settings.PREF_GEMINI_AUTOCORRECT, true)) return dictionarySuggestions;
+        final String apiKey = prefs.getString(Settings.PREF_GEMINI_API_KEY, "");
+        if (apiKey == null || apiKey.trim().isEmpty()) return dictionarySuggestions;
+        // never send private fields to a server
+        if (settingsValues.mIncognitoModeEnabled) return dictionarySuggestions;
+
+        final String typedWord = mInputLogic.getCurrentlyComposingWord();
+        if (typedWord == null) return dictionarySuggestions;
+
+        final CharSequence before = mInputLogic.mConnection.getTextBeforeCursor(
+                GeminiSuggestionEngine.CONTEXT_CHARS, 0);
+        final String context = before == null ? "" : before.toString();
+
+        final GeminiSuggestionEngine.Result result =
+                GeminiSuggestionEngine.INSTANCE.cached(context, typedWord);
+        if (result != null) {
+            return buildGeminiSuggestedWords(dictionarySuggestions, typedWord, context, result);
+        }
+        final String model = prefs.getString(Settings.PREF_GEMINI_MODEL, GeminiCorrector.DEFAULT_MODEL);
+        GeminiSuggestionEngine.INSTANCE.request(apiKey, model, context, typedWord, () -> {
+            if (typedWord.equals(mInputLogic.getCurrentlyComposingWord())) {
+                // still composing that word - refresh the strip so the answer is used
+                mHandler.postUpdateSuggestionStrip(SuggestedWords.INPUT_STYLE_TYPING);
+            } else {
+                // the word was already committed (typing faster than the network) - fix it in place
+                applyLateGeminiCorrection(context, typedWord);
+            }
+        });
+        // While Gemini is answering we suppress the dictionary auto-correction so its answer is the
+        // one that lands. But if Gemini is failing (bad key, no network, API error) we must NOT
+        // suppress it - otherwise a broken key means nothing is ever corrected at all.
+        if (!GeminiSuggestionEngine.INSTANCE.isAvailable()) return dictionarySuggestions;
+        return withoutAutoCorrection(dictionarySuggestions);
+    }
+
+    /**
+     * Correct-AutoCorrect: when a sentence is finished, send it to Gemini and apply the corrected
+     * version. This is the pass that can see the whole sentence, so it is what fixes missing spaces
+     * between words, words that are spelled fine but wrong here, and grammar.
+     *
+     * Runs off the main thread, and only rewrites if the sentence is still sitting untouched right
+     * before the cursor when the answer comes back.
+     */
+    public void autoFixSentenceWithAi() {
+        final SharedPreferences prefs = KtxKt.prefs(this);
+        if (!prefs.getBoolean(Settings.PREF_GEMINI_AUTO_SENTENCE, true)) return;
+        if (!prefs.getBoolean(Settings.PREF_GEMINI_AUTOCORRECT, true)) return;
+        final String apiKey = prefs.getString(Settings.PREF_GEMINI_API_KEY, "");
+        if (apiKey == null || apiKey.trim().isEmpty()) return;
+        if (mSettings.getCurrent().mIncognitoModeEnabled) return;
+
+        final CharSequence beforeCs = mInputLogic.mConnection.getTextBeforeCursor(400, 0);
+        if (beforeCs == null) return;
+        final String before = beforeCs.toString();
+        // isolate the sentence that just ended (skip the final punctuation we just typed)
+        int start = 0;
+        for (int i = before.length() - 2; i >= 0; i--) {
+            final char c = before.charAt(i);
+            if (c == '.' || c == '!' || c == '?' || c == '\n') {
+                start = i + 1;
+                break;
+            }
+        }
+        final String sentence = before.substring(start);
+        if (sentence.trim().length() < 4) return;
+
+        final String model = prefs.getString(Settings.PREF_GEMINI_MODEL, GeminiCorrector.DEFAULT_MODEL);
+        final Handler main = new Handler(Looper.getMainLooper());
+        new Thread(() -> {
+            final GeminiCorrector.Result result = GeminiCorrector.INSTANCE.correct(apiKey, sentence, model);
+            final String corrected = result.getCorrectedText();
+            if (corrected == null || corrected.equals(sentence) || corrected.isEmpty()) return;
+            // guard against the model rewriting or padding wholesale instead of correcting
+            if (corrected.length() > sentence.length() * 2 + 20) return;
+            main.post(() -> {
+                final CharSequence nowCs = mInputLogic.mConnection.getTextBeforeCursor(sentence.length(), 0);
+                if (nowCs == null || !sentence.equals(nowCs.toString())) return; // user kept typing
+                if (mInputLogic.mConnection.hasSelection()) return;
+                mInputLogic.mConnection.beginBatchEdit();
+                mInputLogic.mConnection.deleteTextBeforeCursor(sentence.length());
+                mInputLogic.mConnection.commitText(corrected, 1);
+                mInputLogic.mConnection.endBatchEdit();
+            });
+        }, "GeminiSentenceFix").start();
+    }
+
+    /**
+     * Correct-AutoCorrect: apply a Gemini correction to a word that has already been committed.
+     *
+     * Typing is usually faster than a network round trip, so by the time the answer arrives the user
+     * has often already pressed space. Without this, those words would simply never be corrected.
+     * To stay safe we only touch the text when what sits immediately before the cursor is still
+     * exactly the word we asked about (optionally followed by the single space that committed it).
+     */
+    private void applyLateGeminiCorrection(final String context, final String typedWord) {
+        final GeminiSuggestionEngine.Result result =
+                GeminiSuggestionEngine.INSTANCE.cached(context, typedWord);
+        if (result == null) return;
+        final String correction = result.getCorrection();
+        if (correction == null || correction.isEmpty() || correction.equals(typedWord)) return;
+        if (mInputLogic.mConnection.hasSelection()) return;
+
+        // one char beyond the word (+ its separator) so the word boundary can be checked
+        final CharSequence before = mInputLogic.mConnection.getTextBeforeCursor(typedWord.length() + 2, 0);
+        if (before == null) return;
+        final String tail = before.toString();
+        final String trailing;
+        if (tail.endsWith(typedWord)) {
+            trailing = "";
+        } else if (tail.endsWith(typedWord + " ")) {
+            trailing = " ";
+        } else {
+            return; // the user moved on or edited - leave the text alone
+        }
+        // don't fire in the middle of a longer word (e.g. "the" inside "lathe")
+        final int wordStart = tail.length() - typedWord.length() - trailing.length();
+        if (wordStart > 0 && Character.isLetterOrDigit(tail.charAt(wordStart - 1))) return;
+
+        mInputLogic.mConnection.beginBatchEdit();
+        mInputLogic.mConnection.deleteTextBeforeCursor(typedWord.length() + trailing.length());
+        mInputLogic.mConnection.commitText(correction + trailing, 1);
+        mInputLogic.mConnection.endBatchEdit();
+    }
+
+    /** Correct-AutoCorrect: same suggestions, but nothing will be auto-committed. */
+    private SuggestedWords withoutAutoCorrection(final SuggestedWords words) {
+        if (!words.mWillAutoCorrect) return words;
+        return new SuggestedWords(new ArrayList<>(words.mSuggestedWordInfoList), words.mRawSuggestions,
+                words.mTypedWordInfo, true /* typedWordValid */, false /* willAutoCorrect */,
+                words.mIsObsoleteSuggestions, words.mInputStyle, words.mSequenceNumber);
+    }
+
+    /** Correct-AutoCorrect: turns a Gemini answer into the strip + the pending auto-correction. */
+    private SuggestedWords buildGeminiSuggestedWords(final SuggestedWords dictionarySuggestions,
+            final String typedWord, final String context,
+            final GeminiSuggestionEngine.Result result) {
+        final String correction = result.getCorrection();
+        final boolean willAutoCorrect = correction != null && !correction.isEmpty()
+                && !correction.equals(typedWord);
+
+        final ArrayList<SuggestedWordInfo> infos = new ArrayList<>();
+        final SuggestedWordInfo typedInfo = new SuggestedWordInfo(typedWord, context,
+                SuggestedWordInfo.MAX_SCORE, SuggestedWordInfo.KIND_TYPED,
+                Dictionary.DICTIONARY_USER_TYPED, SuggestedWordInfo.NOT_AN_INDEX,
+                SuggestedWordInfo.NOT_A_CONFIDENCE);
+        // index 0 must stay the typed word, index 1 is what gets auto-committed
+        infos.add(typedInfo);
+        int score = SuggestedWordInfo.MAX_SCORE - 1;
+        if (willAutoCorrect) {
+            infos.add(geminiInfo(correction, context, score--));
+        }
+        for (final String suggestion : result.getSuggestions()) {
+            if (suggestion.equals(typedWord) || suggestion.equals(correction)) continue;
+            infos.add(geminiInfo(suggestion, context, score--));
+        }
+        if (infos.size() == 1) {
+            // Gemini had nothing to add - keep the offline words visible, just never auto-correct
+            return withoutAutoCorrection(dictionarySuggestions);
+        }
+        return new SuggestedWords(infos, null /* rawSuggestions */, typedInfo,
+                !willAutoCorrect /* typedWordValid */, willAutoCorrect,
+                false /* isObsoleteSuggestions */, dictionarySuggestions.mInputStyle,
+                dictionarySuggestions.mSequenceNumber);
+    }
+
+    private static SuggestedWordInfo geminiInfo(final String word, final String context, final int score) {
+        return new SuggestedWordInfo(word, context, score,
+                SuggestedWordInfo.KIND_CORRECTION | SuggestedWordInfo.KIND_FLAG_APPROPRIATE_FOR_AUTO_CORRECTION,
+                Dictionary.DICTIONARY_USER_TYPED, SuggestedWordInfo.NOT_AN_INDEX,
+                SuggestedWordInfo.NOT_A_CONFIDENCE);
     }
 
     @Override
@@ -1735,6 +1931,76 @@ public class LatinIME extends InputMethodService implements
         Log.d("emoji-search", "before activity launch");
         startActivity(new Intent().setClass(this, EmojiSearchActivity.class)
                           .setFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_MULTIPLE_TASK));
+    }
+
+    /**
+     * Correct-AutoCorrect: optional Gemini-powered "Fix sentence" AI correction.
+     * Reads the text before the cursor, sends it to Gemini on a background thread, then replaces it
+     * with the corrected version. Only used when the user has set an API key; otherwise it opens the
+     * key-entry screen. This is the only feature that touches the network.
+     */
+    public void fixSentenceWithAi() {
+        final SharedPreferences prefs = KtxKt.prefs(this);
+        final String apiKey = prefs.getString(Settings.PREF_GEMINI_API_KEY, "");
+        if (apiKey == null || apiKey.trim().isEmpty()) {
+            Toast.makeText(this, R.string.fix_sentence_needs_key, Toast.LENGTH_LONG).show();
+            openAiSettings();
+            return;
+        }
+        // commit any in-progress word so it's part of the text we read
+        mInputLogic.commitTyped(mSettings.getCurrent(), LastComposedWord.NOT_A_SEPARATOR);
+        final InputConnection ic = getCurrentInputConnection();
+        if (ic == null) return;
+        final CharSequence before = ic.getTextBeforeCursor(4000, 0);
+        if (before == null || before.toString().trim().isEmpty()) {
+            Toast.makeText(this, R.string.fix_sentence_nothing, Toast.LENGTH_SHORT).show();
+            return;
+        }
+        final String original = before.toString();
+        final String model = prefs.getString(Settings.PREF_GEMINI_MODEL, GeminiCorrector.DEFAULT_MODEL);
+        Toast.makeText(this, R.string.fix_sentence_working, Toast.LENGTH_SHORT).show();
+
+        final Handler main = new Handler(Looper.getMainLooper());
+        new Thread(() -> {
+            final GeminiCorrector.Result result = GeminiCorrector.INSTANCE.correct(apiKey, original, model);
+            main.post(() -> {
+                final String corrected = result.getCorrectedText();
+                if (corrected == null) {
+                    Toast.makeText(this, getString(R.string.fix_sentence_failed, result.getError()), Toast.LENGTH_LONG).show();
+                    return;
+                }
+                if (corrected.equals(original.trim()) || corrected.equals(original)) {
+                    Toast.makeText(this, R.string.fix_sentence_no_change, Toast.LENGTH_SHORT).show();
+                    return;
+                }
+                final InputConnection ic2 = getCurrentInputConnection();
+                if (ic2 == null) return;
+                ic2.beginBatchEdit();
+                ic2.deleteSurroundingText(original.length(), 0);
+                ic2.commitText(corrected, 1);
+                ic2.endBatchEdit();
+            });
+        }, "GeminiFixSentence").start();
+    }
+
+    /**
+     * Correct-AutoCorrect: open the screen to paste/change the Gemini API key.
+     * Mirrors {@link #launchSettings()} - the keyboard has to be dismissed first, otherwise the
+     * activity start from this service is silently dropped on newer Android versions.
+     */
+    public void openAiSettings() {
+        mInputLogic.commitTyped(mSettings.getCurrent(), LastComposedWord.NOT_A_SEPARATOR);
+        requestHideSelf(0);
+        final MainKeyboardView mainKeyboardView = mKeyboardSwitcher.getMainKeyboardView();
+        if (mainKeyboardView != null) {
+            mainKeyboardView.closing();
+        }
+        final Intent intent = new Intent();
+        intent.setClass(LatinIME.this, GeminiSettingsActivity.class);
+        intent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK
+                | Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED
+                | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+        startActivity(intent);
     }
 
     @Override

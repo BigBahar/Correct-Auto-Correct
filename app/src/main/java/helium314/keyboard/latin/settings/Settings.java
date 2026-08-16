@@ -89,6 +89,15 @@ public final class Settings implements SharedPreferences.OnSharedPreferenceChang
     public static final String PREF_KEY_USE_PERSONALIZED_DICTS = "use_personalized_dicts";
     public static final String PREF_KEY_USE_DOUBLE_SPACE_PERIOD = "use_double_space_period";
     public static final String PREF_BLOCK_POTENTIALLY_OFFENSIVE = "block_potentially_offensive";
+    // Correct-AutoCorrect: Gemini AI correction
+    public static final String PREF_GEMINI_API_KEY = "gemini_api_key";
+    public static final String PREF_GEMINI_MODEL = "gemini_model";
+    /** Gemini replaces the dictionary autocorrect and drives the suggestion strip. */
+    public static final String PREF_GEMINI_AUTOCORRECT = "gemini_autocorrect";
+    /** Correct the whole sentence with AI once it is finished (fixes spacing, grammar, context). */
+    public static final String PREF_GEMINI_AUTO_SENTENCE = "gemini_auto_sentence";
+    /** Disables the long-press popup keys panel (hold a key and slide to pick). */
+    public static final String PREF_DISABLE_POPUP_KEYS = "disable_popup_keys";
     public static final String PREF_SHOW_LANGUAGE_SWITCH_KEY = "show_language_switch_key";
     public static final String PREF_LANGUAGE_SWITCH_KEY = "language_switch_key";
     public static final String PREF_SHOW_EMOJI_KEY = "show_emoji_key";

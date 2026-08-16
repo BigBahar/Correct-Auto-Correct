@@ -639,6 +639,17 @@ public final class InputLogic {
                 SuggestedWords.getEmptyInstance(), true /* dismissGestureFloatingPreviewText */);
     }
 
+    /**
+     * Correct-AutoCorrect: the word currently being composed, or null if no word is being composed.
+     * Used by the Gemini suggestion engine, which lives outside this package.
+     */
+    @Nullable
+    public String getCurrentlyComposingWord() {
+        if (!mWordComposer.isComposingWord()) return null;
+        final String typedWord = mWordComposer.getTypedWord();
+        return TextUtils.isEmpty(typedWord) ? null : typedWord;
+    }
+
     // TODO: on the long term, this method should become private, but it will be difficult.
     // Especially, how do we deal with InputMethodService.onDisplayCompletions?
     public void setSuggestedWords(final SuggestedWords suggestedWords) {
@@ -752,6 +763,14 @@ public final class InputLogic {
             }
             case KeyCode.SETTINGS:
                 onSettingsKeyPressed();
+                break;
+            case KeyCode.FIX_SENTENCE:
+                // Correct-AutoCorrect: run optional Gemini AI correction on the current text.
+                mLatinIME.fixSentenceWithAi();
+                break;
+            case KeyCode.AI_SETTINGS:
+                // Correct-AutoCorrect: long-press on the AI key opens the API key screen.
+                mLatinIME.openAiSettings();
                 break;
             case KeyCode.ACTION_NEXT:
                 performEditorAction(EditorInfo.IME_ACTION_NEXT);
@@ -1258,6 +1277,13 @@ public final class InputLogic {
         }
 
         inputTransaction.requireShiftUpdate(InputTransaction.SHIFT_UPDATE_NOW);
+
+        // Correct-AutoCorrect: once a sentence is finished, let the AI fix it as a whole. This is
+        // what catches missing spaces, wrong-but-correctly-spelled words and grammar, none of which
+        // a per-word pass can see.
+        if (Constants.CODE_PERIOD == codePoint || '?' == codePoint || '!' == codePoint) {
+            mLatinIME.autoFixSentenceWithAi();
+        }
     }
 
     /**
