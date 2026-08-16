@@ -1321,4 +1321,6 @@ New dictionary:
     <string name="fix_sentence_no_change">Looks good already</string>
     <!-- Shown when the AI correction request fails. %s is the error detail. -->
     <string name="fix_sentence_failed">Couldn\'t fix sentence (%s)</string>
+    <!-- Summary of the AI settings entry on the main settings screen -->
+    <string name="ai_settings_summary">Gemini API key, AI autocorrect and suggestions</string>
 </resources>

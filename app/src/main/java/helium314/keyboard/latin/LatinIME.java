@@ -1887,10 +1887,24 @@ public class LatinIME extends InputMethodService implements
         }, "GeminiFixSentence").start();
     }
 
-    /** Correct-AutoCorrect: open the screen to paste/change the Gemini API key. */
+    /**
+     * Correct-AutoCorrect: open the screen to paste/change the Gemini API key.
+     * Mirrors {@link #launchSettings()} - the keyboard has to be dismissed first, otherwise the
+     * activity start from this service is silently dropped on newer Android versions.
+     */
     public void openAiSettings() {
-        startActivity(new Intent().setClass(this, GeminiSettingsActivity.class)
-                          .setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP));
+        mInputLogic.commitTyped(mSettings.getCurrent(), LastComposedWord.NOT_A_SEPARATOR);
+        requestHideSelf(0);
+        final MainKeyboardView mainKeyboardView = mKeyboardSwitcher.getMainKeyboardView();
+        if (mainKeyboardView != null) {
+            mainKeyboardView.closing();
+        }
+        final Intent intent = new Intent();
+        intent.setClass(LatinIME.this, GeminiSettingsActivity.class);
+        intent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK
+                | Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED
+                | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+        startActivity(intent);
     }
 
     @Override
