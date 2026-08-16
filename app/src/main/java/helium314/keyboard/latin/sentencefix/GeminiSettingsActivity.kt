@@ -7,6 +7,7 @@ import android.text.InputType
 import android.view.Gravity
 import android.view.View
 import android.widget.Button
+import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -66,6 +67,27 @@ class GeminiSettingsActivity : Activity() {
             hint = GeminiCorrector.DEFAULT_MODEL
         }
 
+        val aiAutocorrectSwitch = CheckBox(this).apply {
+            text = "Use AI for autocorrect and suggestions"
+            isChecked = prefs.getBoolean(Settings.PREF_GEMINI_AUTOCORRECT, true)
+            setPadding(0, pad(20), 0, 0)
+        }
+        val aiAutocorrectDesc = TextView(this).apply {
+            text = "When on, Gemini replaces the built-in dictionary autocorrect and fills the " +
+                    "suggestion bar as you type. Turn off to go back to the offline engine."
+            textSize = 12f
+        }
+
+        val popupKeysSwitch = CheckBox(this).apply {
+            text = "Show popup keys on long press"
+            isChecked = !prefs.getBoolean(Settings.PREF_DISABLE_POPUP_KEYS, true)
+            setPadding(0, pad(16), 0, 0)
+        }
+        val popupKeysDesc = TextView(this).apply {
+            text = "Off by default: holding a key and sliding no longer opens the extra-characters panel."
+            textSize = 12f
+        }
+
         val buttonRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.END
@@ -85,7 +107,11 @@ class GeminiSettingsActivity : Activity() {
                 prefs.edit {
                     putString(Settings.PREF_GEMINI_API_KEY, keyInput.text.toString().trim())
                     putString(Settings.PREF_GEMINI_MODEL, modelInput.text.toString().trim())
+                    putBoolean(Settings.PREF_GEMINI_AUTOCORRECT, aiAutocorrectSwitch.isChecked)
+                    putBoolean(Settings.PREF_DISABLE_POPUP_KEYS, !popupKeysSwitch.isChecked)
                 }
+                // cached suggestions belong to the old key/model
+                GeminiSuggestionEngine.clear()
                 Toast.makeText(this@GeminiSettingsActivity, "Saved", Toast.LENGTH_SHORT).show()
                 finish()
             }
@@ -97,6 +123,10 @@ class GeminiSettingsActivity : Activity() {
         root.addView(desc)
         root.addView(keyLabel)
         root.addView(keyInput)
+        root.addView(aiAutocorrectSwitch)
+        root.addView(aiAutocorrectDesc)
+        root.addView(popupKeysSwitch)
+        root.addView(popupKeysDesc)
         root.addView(modelLabel)
         root.addView(modelInput)
         root.addView(buttonRow)

@@ -639,6 +639,17 @@ public final class InputLogic {
                 SuggestedWords.getEmptyInstance(), true /* dismissGestureFloatingPreviewText */);
     }
 
+    /**
+     * Correct-AutoCorrect: the word currently being composed, or null if no word is being composed.
+     * Used by the Gemini suggestion engine, which lives outside this package.
+     */
+    @Nullable
+    public String getCurrentlyComposingWord() {
+        if (!mWordComposer.isComposingWord()) return null;
+        final String typedWord = mWordComposer.getTypedWord();
+        return TextUtils.isEmpty(typedWord) ? null : typedWord;
+    }
+
     // TODO: on the long term, this method should become private, but it will be difficult.
     // Especially, how do we deal with InputMethodService.onDisplayCompletions?
     public void setSuggestedWords(final SuggestedWords suggestedWords) {

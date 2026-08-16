@@ -44,13 +44,15 @@ object Defaults {
     }
 
     private const val DEFAULT_SIZE_SCALE = 1.0f // 100%
-    const val PREF_THEME_STYLE = KeyboardTheme.STYLE_MATERIAL
+    // Correct-AutoCorrect: Gboard-like dark look out of the box - rounded keys with their own
+    // background ("floating" buttons), dark palette, and no light/dark flipping.
+    const val PREF_THEME_STYLE = KeyboardTheme.STYLE_ROUNDED
     fun PREF_ICON_STYLE(prefs: SharedPreferences) = prefs.getString(Settings.PREF_THEME_STYLE, PREF_THEME_STYLE)!!
-    const val PREF_THEME_COLORS = KeyboardTheme.THEME_LIGHT
-    const val PREF_THEME_COLORS_NIGHT = KeyboardTheme.THEME_DARK
-    const val PREF_THEME_KEY_BORDERS = false
+    const val PREF_THEME_COLORS = KeyboardTheme.THEME_DARKER
+    const val PREF_THEME_COLORS_NIGHT = KeyboardTheme.THEME_DARKER
+    const val PREF_THEME_KEY_BORDERS = true
     @JvmField
-    val PREF_THEME_DAY_NIGHT = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
+    val PREF_THEME_DAY_NIGHT = false
     const val PREF_CUSTOM_ICON_NAMES = ""
     const val PREF_TOOLBAR_CUSTOM_KEY_CODES = ""
     const val PREF_AUTO_CAP = true
@@ -77,9 +79,13 @@ object Defaults {
     // Correct-AutoCorrect: profanity is allowed by default. Unlike Gboard (and stock HeliBoard),
     // we don't hide or refuse to suggest swear words - your words, your choice.
     const val PREF_BLOCK_POTENTIALLY_OFFENSIVE = false
-    // Correct-AutoCorrect: optional Gemini-powered "Fix sentence" AI correction. Empty key = fully offline.
+    // Correct-AutoCorrect: Gemini-powered correction. Empty key = fully offline (built-in engine).
     const val PREF_GEMINI_API_KEY = ""
     const val PREF_GEMINI_MODEL = "gemini-2.0-flash"
+    // Gemini is the autocorrect engine, replacing the dictionary-based one, whenever a key is set.
+    const val PREF_GEMINI_AUTOCORRECT = true
+    // No hold-and-slide popup keys - keys do one thing, like the plain Gboard layout.
+    const val PREF_DISABLE_POPUP_KEYS = true
     const val PREF_SHOW_LANGUAGE_SWITCH_KEY = false
     const val PREF_LANGUAGE_SWITCH_KEY = "internal"
     const val PREF_SHOW_EMOJI_KEY = false

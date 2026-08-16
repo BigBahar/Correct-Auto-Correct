@@ -21,9 +21,32 @@ Built around the most common Gboard complaints:
 | Misspellings you deleted keep coming back | Personal/user-history dictionary with a proper blacklist. |
 | Refuses to type / suggest swear words | **Profanity is allowed by default.** Your words, your choice — no censoring or "helpful" replacements. |
 | Doesn't learn how *you* type | Personalized (user-history) dictionaries are on by default and learn your words and n-grams as you type. |
-| Can't fix a whole sentence | Optional **"Fix sentence" (AI)** toolbar button — see below. |
+| Can't fix a whole sentence | **"Fix sentence" (AI)** toolbar button — see below. |
+| Dictionary autocorrect just isn't smart enough | **Gemini is the autocorrect engine**, not a dictionary — it sees your sentence context, so it fixes their/there and Hebrew agreement instead of guessing by edit distance. |
 
-## The optional AI "Fix sentence" feature
+## Look and feel
+
+Dark, Gboard-like out of the box: **rounded keys with their own backgrounds** (the "floating button"
+look), a dark palette, and no automatic light/dark flipping. The **hold-a-key-and-slide popup panel
+is off** — keys do one thing, so nothing pops up while you type. Both are settings you can flip back.
+
+## Gemini *is* the autocorrect
+
+Once you add an API key, Gemini replaces the dictionary-based autocorrect entirely:
+
+- As you type a word, it and the text before it go to Gemini, which returns the word you most likely
+  meant plus a few suggestions. Those fill the **suggestion bar**, and the correction is what gets
+  committed when you hit space — the built-in dictionary no longer auto-corrects anything.
+- Requests are **debounced** (one per typing pause, not per keystroke), **cached** (LRU), and
+  **de-duplicated**, so it isn't a request per letter.
+- **Password, incognito and no-learning fields are never sent anywhere** — those silently fall back
+  to the offline engine.
+- Until Gemini answers (~a few hundred ms) the offline suggestions stay on screen so the bar is never
+  empty, but they can't auto-correct — only Gemini can.
+- With no API key, or with "Use AI for autocorrect" switched off, the keyboard falls back to the
+  normal offline engine and never touches the network.
+
+## The AI "Fix sentence" button
 
 A magic-wand button on the keyboard toolbar sends the text you've typed to Google **Gemini** and
 replaces it with a corrected version — good for grammar, punctuation, their/there, and Hebrew that

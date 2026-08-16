@@ -17,8 +17,10 @@ import android.os.Handler;
 import android.os.Looper;
 import android.view.inputmethod.InputConnection;
 import android.widget.Toast;
+import helium314.keyboard.latin.dictionary.Dictionary;
 import helium314.keyboard.latin.sentencefix.GeminiCorrector;
 import helium314.keyboard.latin.sentencefix.GeminiSettingsActivity;
+import helium314.keyboard.latin.sentencefix.GeminiSuggestionEngine;
 import android.content.res.Configuration;
 import android.content.res.Resources;
 import android.graphics.Color;
@@ -1485,8 +1487,10 @@ public class LatinIME extends InputMethodService implements
         return null != mSuggestionStripView;
     }
 
-    private void setSuggestedWords(final SuggestedWords suggestedWords) {
+    private void setSuggestedWords(final SuggestedWords suggestedWordsFromDictionaries) {
         final SettingsValues currentSettingsValues = mSettings.getCurrent();
+        // Correct-AutoCorrect: Gemini is the auto-corrector, not the bundled dictionaries.
+        final SuggestedWords suggestedWords = applyGeminiSuggestions(suggestedWordsFromDictionaries);
         mInputLogic.setSuggestedWords(suggestedWords);
         // TODO: Modify this when we support suggestions with hard keyboard
         if (!hasSuggestionStripView()) {
@@ -1514,6 +1518,95 @@ public class LatinIME extends InputMethodService implements
                 mSuggestionStripView.setToolbarVisibility(false);
             }
         }
+    }
+
+    /**
+     * Correct-AutoCorrect: replaces the dictionary suggestions/auto-correction with Gemini's.
+     *
+     * While a word is being composed we ask Gemini what the user most likely meant. Until its answer
+     * arrives we keep showing the offline suggestions (so the strip is never empty) but strip the
+     * auto-correction flag, so the only thing that can ever auto-correct is Gemini.
+     *
+     * Falls back to the built-in engine when there is no API key, when the feature is off, or in
+     * incognito/password/no-learning fields (which must never be sent to a server).
+     */
+    private SuggestedWords applyGeminiSuggestions(final SuggestedWords dictionarySuggestions) {
+        final SettingsValues settingsValues = mSettings.getCurrent();
+        final SharedPreferences prefs = KtxKt.prefs(this);
+        if (!prefs.getBoolean(Settings.PREF_GEMINI_AUTOCORRECT, true)) return dictionarySuggestions;
+        final String apiKey = prefs.getString(Settings.PREF_GEMINI_API_KEY, "");
+        if (apiKey == null || apiKey.trim().isEmpty()) return dictionarySuggestions;
+        // never send private fields to a server
+        if (settingsValues.mIncognitoModeEnabled) return dictionarySuggestions;
+
+        final String typedWord = mInputLogic.getCurrentlyComposingWord();
+        if (typedWord == null) return dictionarySuggestions;
+
+        final CharSequence before = mInputLogic.mConnection.getTextBeforeCursor(
+                GeminiSuggestionEngine.CONTEXT_CHARS, 0);
+        final String context = before == null ? "" : before.toString();
+
+        final GeminiSuggestionEngine.Result result =
+                GeminiSuggestionEngine.INSTANCE.cached(context, typedWord);
+        if (result != null) {
+            return buildGeminiSuggestedWords(dictionarySuggestions, typedWord, context, result);
+        }
+        final String model = prefs.getString(Settings.PREF_GEMINI_MODEL, GeminiCorrector.DEFAULT_MODEL);
+        GeminiSuggestionEngine.INSTANCE.request(apiKey, model, context, typedWord, () -> {
+            // only refresh if that same word is still being composed
+            if (typedWord.equals(mInputLogic.getCurrentlyComposingWord())) {
+                mHandler.postUpdateSuggestionStrip(SuggestedWords.INPUT_STYLE_TYPING);
+            }
+        });
+        return withoutAutoCorrection(dictionarySuggestions);
+    }
+
+    /** Correct-AutoCorrect: same suggestions, but nothing will be auto-committed. */
+    private SuggestedWords withoutAutoCorrection(final SuggestedWords words) {
+        if (!words.mWillAutoCorrect) return words;
+        return new SuggestedWords(new ArrayList<>(words.mSuggestedWordInfoList), words.mRawSuggestions,
+                words.mTypedWordInfo, true /* typedWordValid */, false /* willAutoCorrect */,
+                words.mIsObsoleteSuggestions, words.mInputStyle, words.mSequenceNumber);
+    }
+
+    /** Correct-AutoCorrect: turns a Gemini answer into the strip + the pending auto-correction. */
+    private SuggestedWords buildGeminiSuggestedWords(final SuggestedWords dictionarySuggestions,
+            final String typedWord, final String context,
+            final GeminiSuggestionEngine.Result result) {
+        final String correction = result.getCorrection();
+        final boolean willAutoCorrect = correction != null && !correction.isEmpty()
+                && !correction.equals(typedWord);
+
+        final ArrayList<SuggestedWordInfo> infos = new ArrayList<>();
+        final SuggestedWordInfo typedInfo = new SuggestedWordInfo(typedWord, context,
+                SuggestedWordInfo.MAX_SCORE, SuggestedWordInfo.KIND_TYPED,
+                Dictionary.DICTIONARY_USER_TYPED, SuggestedWordInfo.NOT_AN_INDEX,
+                SuggestedWordInfo.NOT_A_CONFIDENCE);
+        // index 0 must stay the typed word, index 1 is what gets auto-committed
+        infos.add(typedInfo);
+        int score = SuggestedWordInfo.MAX_SCORE - 1;
+        if (willAutoCorrect) {
+            infos.add(geminiInfo(correction, context, score--));
+        }
+        for (final String suggestion : result.getSuggestions()) {
+            if (suggestion.equals(typedWord) || suggestion.equals(correction)) continue;
+            infos.add(geminiInfo(suggestion, context, score--));
+        }
+        if (infos.size() == 1) {
+            // Gemini had nothing to add - keep the offline words visible, just never auto-correct
+            return withoutAutoCorrection(dictionarySuggestions);
+        }
+        return new SuggestedWords(infos, null /* rawSuggestions */, typedInfo,
+                !willAutoCorrect /* typedWordValid */, willAutoCorrect,
+                false /* isObsoleteSuggestions */, dictionarySuggestions.mInputStyle,
+                dictionarySuggestions.mSequenceNumber);
+    }
+
+    private static SuggestedWordInfo geminiInfo(final String word, final String context, final int score) {
+        return new SuggestedWordInfo(word, context, score,
+                SuggestedWordInfo.KIND_CORRECTION | SuggestedWordInfo.KIND_FLAG_APPROPRIATE_FOR_AUTO_CORRECTION,
+                Dictionary.DICTIONARY_USER_TYPED, SuggestedWordInfo.NOT_AN_INDEX,
+                SuggestedWordInfo.NOT_A_CONFIDENCE);
     }
 
     @Override

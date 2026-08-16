@@ -481,6 +481,11 @@ public final class MainKeyboardView extends KeyboardView implements DrawingProxy
     @Nullable
     public PopupKeysPanel showPopupKeysKeyboard(@NonNull final Key key,
                                                 @NonNull final PointerTracker tracker) {
+        // Correct-AutoCorrect: the hold-a-key-and-slide popup panel is off by default.
+        if (KtxKt.prefs(getContext()).getBoolean(
+                Settings.PREF_DISABLE_POPUP_KEYS, Defaults.PREF_DISABLE_POPUP_KEYS)) {
+            return null;
+        }
         final PopupKeySpec[] popupKeys = key.getPopupKeys();
         if (popupKeys == null) {
             return null;
