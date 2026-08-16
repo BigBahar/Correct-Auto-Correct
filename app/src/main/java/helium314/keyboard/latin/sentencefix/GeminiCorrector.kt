@@ -43,11 +43,29 @@ object GeminiCorrector {
                 readTimeout = 25000
                 setRequestProperty("Content-Type", "application/json; charset=utf-8")
             }
-            conn.outputStream.use { it.write(buildRequestBody(text).toByteArray(Charsets.UTF_8)) }
+            conn.outputStream.use { it.write(buildRequestBody(text, strict = true).toByteArray(Charsets.UTF_8)) }
             val code = conn.responseCode
             val stream = if (code in 200..299) conn.inputStream else conn.errorStream
-            val response = stream?.bufferedReader()?.use(BufferedReader::readText).orEmpty()
-            if (code !in 200..299) {
+            var response = stream?.bufferedReader()?.use(BufferedReader::readText).orEmpty()
+            if (code == 400) {
+                // some keys/projects reject BLOCK_NONE safety settings - retry without them
+                conn.disconnect()
+                conn = (url.openConnection() as HttpURLConnection).apply {
+                    requestMethod = "POST"
+                    doOutput = true
+                    connectTimeout = 15000
+                    readTimeout = 25000
+                    setRequestProperty("Content-Type", "application/json; charset=utf-8")
+                }
+                conn.outputStream.use { it.write(buildRequestBody(text, strict = false).toByteArray(Charsets.UTF_8)) }
+                val retryCode = conn.responseCode
+                val retryStream = if (retryCode in 200..299) conn.inputStream else conn.errorStream
+                response = retryStream?.bufferedReader()?.use(BufferedReader::readText).orEmpty()
+                if (retryCode !in 200..299) {
+                    Log.w(TAG, "Gemini retry HTTP $retryCode: ${response.take(300)}")
+                    return Result(null, "http_$retryCode")
+                }
+            } else if (code !in 200..299) {
                 Log.w(TAG, "Gemini HTTP $code: ${response.take(300)}")
                 return Result(null, "http_$code")
             }
@@ -71,23 +89,26 @@ object GeminiCorrector {
         "Return ONLY the corrected text, with no quotes, labels or explanations.\n\n" +
         "Text:\n" + text
 
-    private fun buildRequestBody(text: String): String {
+    /** [strict] adds BLOCK_NONE safety settings, which some keys/projects reject with a 400. */
+    private fun buildRequestBody(text: String, strict: Boolean): String {
         val part = JSONObject().put("text", buildPrompt(text))
         val content = JSONObject().put("parts", JSONArray().put(part))
-        val safety = JSONArray()
-        listOf(
-            "HARM_CATEGORY_HARASSMENT",
-            "HARM_CATEGORY_HATE_SPEECH",
-            "HARM_CATEGORY_SEXUALLY_EXPLICIT",
-            "HARM_CATEGORY_DANGEROUS_CONTENT",
-        ).forEach {
-            safety.put(JSONObject().put("category", it).put("threshold", "BLOCK_NONE"))
-        }
-        return JSONObject()
+        val body = JSONObject()
             .put("contents", JSONArray().put(content))
-            .put("safetySettings", safety)
             .put("generationConfig", JSONObject().put("temperature", 0.2))
-            .toString()
+        if (strict) {
+            val safety = JSONArray()
+            listOf(
+                "HARM_CATEGORY_HARASSMENT",
+                "HARM_CATEGORY_HATE_SPEECH",
+                "HARM_CATEGORY_SEXUALLY_EXPLICIT",
+                "HARM_CATEGORY_DANGEROUS_CONTENT",
+            ).forEach {
+                safety.put(JSONObject().put("category", it).put("threshold", "BLOCK_NONE"))
+            }
+            body.put("safetySettings", safety)
+        }
+        return body.toString()
     }
 
     private fun parseResponse(response: String): String? = try {

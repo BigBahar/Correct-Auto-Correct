@@ -1553,12 +1553,53 @@ public class LatinIME extends InputMethodService implements
         }
         final String model = prefs.getString(Settings.PREF_GEMINI_MODEL, GeminiCorrector.DEFAULT_MODEL);
         GeminiSuggestionEngine.INSTANCE.request(apiKey, model, context, typedWord, () -> {
-            // only refresh if that same word is still being composed
             if (typedWord.equals(mInputLogic.getCurrentlyComposingWord())) {
+                // still composing that word - refresh the strip so the answer is used
                 mHandler.postUpdateSuggestionStrip(SuggestedWords.INPUT_STYLE_TYPING);
+            } else {
+                // the word was already committed (typing faster than the network) - fix it in place
+                applyLateGeminiCorrection(context, typedWord);
             }
         });
         return withoutAutoCorrection(dictionarySuggestions);
+    }
+
+    /**
+     * Correct-AutoCorrect: apply a Gemini correction to a word that has already been committed.
+     *
+     * Typing is usually faster than a network round trip, so by the time the answer arrives the user
+     * has often already pressed space. Without this, those words would simply never be corrected.
+     * To stay safe we only touch the text when what sits immediately before the cursor is still
+     * exactly the word we asked about (optionally followed by the single space that committed it).
+     */
+    private void applyLateGeminiCorrection(final String context, final String typedWord) {
+        final GeminiSuggestionEngine.Result result =
+                GeminiSuggestionEngine.INSTANCE.cached(context, typedWord);
+        if (result == null) return;
+        final String correction = result.getCorrection();
+        if (correction == null || correction.isEmpty() || correction.equals(typedWord)) return;
+        if (mInputLogic.mConnection.hasSelection()) return;
+
+        // one char beyond the word (+ its separator) so the word boundary can be checked
+        final CharSequence before = mInputLogic.mConnection.getTextBeforeCursor(typedWord.length() + 2, 0);
+        if (before == null) return;
+        final String tail = before.toString();
+        final String trailing;
+        if (tail.endsWith(typedWord)) {
+            trailing = "";
+        } else if (tail.endsWith(typedWord + " ")) {
+            trailing = " ";
+        } else {
+            return; // the user moved on or edited - leave the text alone
+        }
+        // don't fire in the middle of a longer word (e.g. "the" inside "lathe")
+        final int wordStart = tail.length() - typedWord.length() - trailing.length();
+        if (wordStart > 0 && Character.isLetterOrDigit(tail.charAt(wordStart - 1))) return;
+
+        mInputLogic.mConnection.beginBatchEdit();
+        mInputLogic.mConnection.deleteTextBeforeCursor(typedWord.length() + trailing.length());
+        mInputLogic.mConnection.commitText(correction + trailing, 1);
+        mInputLogic.mConnection.endBatchEdit();
     }
 
     /** Correct-AutoCorrect: same suggestions, but nothing will be auto-committed. */

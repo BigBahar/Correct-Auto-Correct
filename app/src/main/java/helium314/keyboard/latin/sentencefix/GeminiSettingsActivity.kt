@@ -94,6 +94,32 @@ class GeminiSettingsActivity : Activity() {
             gravity = Gravity.END
             setPadding(0, pad(20), 0, 0)
         }
+        val testButton = Button(this).apply {
+            text = "Test"
+            setOnClickListener {
+                val key = keyInput.text.toString().trim()
+                val model = modelInput.text.toString().trim()
+                if (key.isEmpty()) {
+                    Toast.makeText(this@GeminiSettingsActivity, "Enter an API key first", Toast.LENGTH_SHORT).show()
+                    return@setOnClickListener
+                }
+                isEnabled = false
+                text = "Testing…"
+                val ui = android.os.Handler(android.os.Looper.getMainLooper())
+                Thread({
+                    val result = GeminiSuggestionEngine.test(key, model)
+                    ui.post {
+                        isEnabled = true
+                        text = "Test"
+                        android.app.AlertDialog.Builder(this@GeminiSettingsActivity)
+                            .setTitle("API key test")
+                            .setMessage(result)
+                            .setPositiveButton("OK", null)
+                            .show()
+                    }
+                }, "GeminiKeyTest").start()
+            }
+        }
         val clearButton = Button(this).apply {
             text = "Clear"
             setOnClickListener {
@@ -118,6 +144,7 @@ class GeminiSettingsActivity : Activity() {
             }
         }
         buttonRow.addView(clearButton)
+        buttonRow.addView(testButton)
         buttonRow.addView(saveButton)
 
         root.addView(title)
